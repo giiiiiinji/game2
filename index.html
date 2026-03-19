@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>シューティングゲーム（ボス戦あり）</title>
+<style>
+body {
+  margin: 0;
+  background: black;
+  overflow: hidden;
+  font-family: sans-serif;
+  color: white;
+}
+
+canvas {
+  display: block;
+  margin: auto;
+  background: black;
+}
+
+#ui {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+<div id="ui">スコア: 0 | ライフ: 3</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let player = { x: 180, y: 500, w: 40, h: 40, life: 3 };
+let bullets = [];
+let enemies = [];
+let enemyBullets = [];
+let boss = null;
+
+let keys = {};
+let score = 0;
+let gameOver = false;
+
+// 入力
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+// 発射
+function shoot() {
+  bullets.push({ x: player.x + 18, y: player.y, w: 5, h: 10 });
+}
+
+// 敵生成（ボス前のみ）
+function spawnEnemy() {
+  if (boss) return;
+  enemies.push({
+    x: Math.random() * 360,
+    y: -40,
+    w: 40,
+    h: 40,
+    speed: 2
+  });
+}
+setInterval(spawnEnemy, 1000);
+
+// ボス出現
+function spawnBoss() {
+  boss = {
+    x: 120,
+    y: 50,
+    w: 160,
+    h: 80,
+    life: 30,
+    dir: 2
+  };
+}
+
+// 更新
+function update() {
+  if (gameOver) return;
+
+  // 移動
+  if (keys["ArrowLeft"]) player.x -= 5;
+  if (keys["ArrowRight"]) player.x += 5;
+  if (keys["ArrowUp"]) player.y -= 5;
+  if (keys["ArrowDown"]) player.y += 5;
+
+  player.x = Math.max(0, Math.min(360, player.x));
+  player.y = Math.max(0, Math.min(560, player.y));
+
+  // 弾
+  bullets.forEach(b => b.y -= 7);
+  bullets = bullets.filter(b => b.y > -10);
+
+  // 敵
+  enemies.forEach(e => e.y += e.speed);
+  enemies = enemies.filter(e => e.y < 600);
+
+  // ボス出現条件
+  if (score >= 100 && !boss) spawnBoss();
+
+  // ボス動き＆攻撃
+  if (boss) {
+    boss.x += boss.dir;
+    if (boss.x < 0 || boss.x > 240) boss.dir *= -1;
+
+    if (Math.random() < 0.03) {
+      enemyBullets.push({
+        x: boss.x + boss.w/2,
+        y: boss.y + boss.h,
+        w: 6,
+        h: 12,
+        speed: 4
+      });
+    }
+  }
+
+  // 敵弾
+  enemyBullets.forEach(b => b.y += b.speed);
+  enemyBullets = enemyBullets.filter(b => b.y < 600);
+
+  // 当たり判定（弾 vs 敵）
+  bullets.forEach((b, bi) => {
+    enemies.forEach((e, ei) => {
+      if (hit(b, e)) {
+        bullets.splice(bi, 1);
+        enemies.splice(ei, 1);
+        score += 10;
+      }
+    });
+
+    if (boss && hit(b, boss)) {
+      bullets.splice(bi, 1);
+      boss.life--;
+      if (boss.life <= 0) {
+        boss = null;
+        score += 200;
+      }
+    }
+  });
+
+  // プレイヤー被弾
+  enemies.forEach((e, ei) => {
+    if (hit(player, e)) {
+      enemies.splice(ei, 1);
+      damage();
+    }
+  });
+
+  enemyBullets.forEach((b, bi) => {
+    if (hit(player, b)) {
+      enemyBullets.splice(bi, 1);
+      damage();
+    }
+  });
+
+  // UI
+  document.getElementById("ui").textContent =
+    "スコア: " + score + " | ライフ: " + player.life;
+}
+
+// ダメージ処理
+function damage() {
+  player.life--;
+  if (player.life <= 0) {
+    gameOver = true;
+    alert("ゲームオーバー！");
+  }
+}
+
+// 当たり判定
+function hit(a, b) {
+  return a.x < b.x + b.w &&
+         a.x + a.w > b.x &&
+         a.y < b.y + b.h &&
+         a.y + a.h > b.y;
+}
+
+// 描画
+function draw() {
+  ctx.clearRect(0, 0, 400, 600);
+
+  // プレイヤー
+  ctx.fillStyle = "cyan";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // 弾
+  ctx.fillStyle = "yellow";
+  bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+  // 敵
+  ctx.fillStyle = "red";
+  enemies.forEach(e => ctx.fillRect(e.x, e.y, e.w, e.h));
+
+  // 敵弾
+  ctx.fillStyle = "orange";
+  enemyBullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+  // ボス
+  if (boss) {
+    ctx.fillStyle = "purple";
+    ctx.fillRect(boss.x, boss.y, boss.w, boss.h);
+
+    // ボスHPバー
+    ctx.fillStyle = "white";
+    ctx.fillRect(100, 20, 200, 10);
+    ctx.fillStyle = "green";
+    ctx.fillRect(100, 20, boss.life * 6, 10);
+  }
+}
+
+// ループ
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// 発射
+document.addEventListener("keydown", e => {
+  if (e.code === "Space") shoot();
+});
+</script>
+
+</body>
+</html>
